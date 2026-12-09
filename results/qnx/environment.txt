@@ -1,0 +1,8 @@
+uname: QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+CPU:X86_64 Release:8.0.0  FreeMem:856MB/1023MB BootTime:Dec 09 11:41:52 UTC 2026
+Processes: 22, Threads: 115
+Processor1: 686 AMD 686 F6M6S3 2395MHz FPU 
+Processor2: 686 AMD 686 F6M6S3 2395MHz FPU 
+load_threads: 2
+duration_s: 60 per mode
+clock_period_ns: 1000000 (pidin syspage=qtime nsec_inc 0xf4240)

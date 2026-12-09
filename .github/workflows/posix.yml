@@ -1,0 +1,27 @@
+name: posix
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-posix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build posix target
+        run: make posix
+
+      - name: Smoke-test both trigger modes
+        run: |
+          ./blurtrigger --mode rt --duration 3 --load 1 --seed 1 --out /tmp/rt.csv
+          ./blurtrigger --mode naive --duration 3 --load 1 --seed 1 --out /tmp/naive.csv
+          test -s /tmp/rt.csv
+          test -s /tmp/naive.csv
+
+      - name: Plot the smoke logs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-matplotlib python3-numpy
+          python3 scripts/plot_jitter.py --rt /tmp/rt.csv --naive /tmp/naive.csv --out-dir /tmp/plots --label "CI posix smoke"
