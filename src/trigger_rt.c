@@ -47,7 +47,7 @@ static void *trigger_rt_thread(void *arg)
     }
 #endif
 
-    if (port_timer_create(&timer, BT_PERIOD_NS) != 0) {
+    if (port_timer_create(&timer, BT_PERIOD_NS, BT_RT_PRIORITY) != 0) {
         perror("trigger_rt timer");
         return NULL;
     }
@@ -55,7 +55,6 @@ static void *trigger_rt_thread(void *arg)
     while (port_now_ns() < args->t_end_ns) {
         flight_sample_t sample;
         uint64_t t_target = 0;
-        struct timespec abs_ts;
         int rc;
 
         if (port_timer_wait(timer) != 0) {
@@ -71,12 +70,9 @@ static void *trigger_rt_thread(void *arg)
         if (t_target > args->t_end_ns) {
             break;
         }
-        port_ns_to_timespec(t_target, &abs_ts);
-        do {
-            rc = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &abs_ts, NULL);
-        } while (rc == EINTR);
+        rc = port_sleep_until_ns(timer, t_target);
         if (rc != 0) {
-            fprintf(stderr, "clock_nanosleep: %s\n", strerror(rc));
+            fprintf(stderr, "port_sleep_until_ns: %s\n", strerror(rc));
         }
         capture_fire(args->cap, args->plant, t_target);
         port_timer_drain(timer);

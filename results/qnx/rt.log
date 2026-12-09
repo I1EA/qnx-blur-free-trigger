@@ -1,0 +1,7 @@
+blurtrigger mode=rt duration=60.000s load=2 churn=1 seed=1
+plant A=4.000 rad/s f=3.000 Hz noise=0.0100 dw_noise=0.800
+gpio shm /dev/shmem/gpio_cam (shm_open "/gpio_cam")
+flight_sim sched=SCHED_FIFO:40
+load_gen threads=2 churn=1 sched=SCHED_OTHER
+trigger_rt sched=SCHED_FIFO:63
+result mode=rt events=359 error_ns_min=14051 error_ns_p50=35715 error_ns_p99=195256 error_ns_max=453875 omega_mean=0.016696

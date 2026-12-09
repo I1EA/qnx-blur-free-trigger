@@ -23,7 +23,7 @@ flowchart LR
   load["load_gen<br/>normal priority"]
   sim["flight_sim<br/>1 ms timer"]
   state["seqlock<br/>ω, dω/dt, t"]
-  rt["trigger_rt<br/>SCHED_FIFO 63<br/>1 kHz pulse<br/>clock_nanosleep absolute"]
+  rt["trigger_rt<br/>SCHED_FIFO 63<br/>1 kHz pulse<br/>absolute high-res timer"]
   naive["trigger_naive<br/>SCHED_OTHER<br/>usleep poll"]
   cap["capture<br/>ClockCycles or clock_gettime"]
   gpio["shm gpio_cam"]
@@ -44,7 +44,7 @@ Two modes, one prediction function:
 
 | Mode | Schedule | Wake |
 | --- | --- | --- |
-| `--mode rt` | `SCHED_FIFO` priority 63 | own 1 kHz timer pulse, then `clock_nanosleep(..., TIMER_ABSTIME, ...)` |
+| `--mode rt` | `SCHED_FIFO` priority 63 | own 1 kHz timer pulse, then an absolute wait: on QNX a one-shot high-resolution timer (`TIMER_TOLERANCE` 1 ns, armed `TIMER_ABSTIME`); on Linux `clock_nanosleep(..., TIMER_ABSTIME, ...)` |
 | `--mode naive` | `SCHED_OTHER` | `usleep(1000)` poll, shot taken on the first wake at or after the target |
 
 `src/load_gen.c` starts N busy threads at normal priority, with optional memory and file churn (`--churn`), so the wait is measured with the CPUs occupied.
@@ -103,11 +103,11 @@ That focal length is a 4000 pixel sensor across a 60 degree horizontal field of 
 | --- | --- | --- |
 | `SCHED_FIFO` 63 via `pthread_attr_setschedparam`, and `SchedSet` on QNX | `src/port.c`, called from `src/trigger_rt.c` | `port_thread_create`, `port_raise_fifo` |
 | Plant thread at `SCHED_FIFO` 40, below the trigger | `src/flight_sim.c` | `flight_sim_start`, `flight_thread` |
-| `timer_create` + `SIGEV_PULSE` on a private channel | `src/port.c` | `port_timer_create` |
+| `timer_create` + `SIGEV_PULSE` on a private channel, pulse priority = receiving thread's priority (63 or 40) | `src/port.c` | `port_timer_create` |
 | `MsgReceivePulse` | `src/port.c` | `port_timer_wait` |
 | `TimerTimeout` to drain pulses queued during the absolute sleep | `src/port.c` | `port_timer_drain` |
 | `ClockCycles` and `SYSPAGE_ENTRY(qtime)->cycles_per_sec` | `src/port.c` | `port_now_ns` |
-| `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t_target)` | `src/trigger_rt.c` | `trigger_rt_thread` |
+| Absolute wake at `t_target`: one-shot high-resolution timer, `timer_settime(TIMER_TOLERANCE, 1 ns)` then `timer_settime(TIMER_ABSTIME)`, pulse via `MsgReceivePulse` | `src/port.c`, called from `src/trigger_rt.c` | `port_timer_create`, `port_sleep_until_ns`, `trigger_rt_thread` |
 | `shm_open("/gpio_cam")` → `/dev/shmem/gpio_cam` | `src/capture.c` | `capture_open`, `capture_fire` |
 | 1 ms plant, seqlock snapshot of ω, dω/dt, timestamp | `src/flight_sim.c` | `flight_thread`, `publish`, `flight_read` |
 | Same prediction for both modes | `src/predictor.c` | `predictor_step` |
@@ -139,16 +139,46 @@ Two realtime shots (of 360) still caught the body at about 0.27 rad/s. Their tim
 
 Plots: `results/error_hist.png`, `results/omega_compare.png`.
 
-## Results — QNX 8.0 QEMU
+## Results — QNX 8.0 in QEMU (TCG), x86_64
 
-Not measured. This workspace has no QNX SDP and no `qcc`, so there is no guest run to report. After the procedure in [docs/setup.md](docs/setup.md), paste the guest percentiles here and keep them in a separate table from the Linux numbers.
+Measured on 9 December 2026 with the `qcc` binary from this repo inside a stock `mkqnximage --type=qemu --arch=x86_64` guest. Steps: [docs/setup.md](docs/setup.md). Files: `results/qnx/`.
 
-| Mode | Events | Error p50 | Error p99 | Error max | ω at capture p50 | Est. blur p50 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| rt | — | — | — | — | — | — |
-| naive | — | — | — | — | — | — |
+Guest: QNX 8.0.0 (`uname -a`: `QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64`), 2 vCPU, 1 GiB, 1 ms system tick. Host: QEMU 10.0.13 with TCG (software emulation, no `/dev/kvm`). Command in the guest, 60 s per mode, one mode at a time:
 
-On the guest, `trigger_rt sched=SCHED_FIFO:63` should appear on stderr, and `pidin` should show that priority. Neither was observed here.
+```sh
+./blurtrigger --mode rt    --duration 60 --load 2 --churn --seed 1 --out qnx/rt.csv
+./blurtrigger --mode naive --duration 60 --load 2 --churn --seed 1 --out qnx/naive.csv
+```
+
+`--load 2` keeps both vCPUs busy with normal-priority threads plus file churn.
+
+| Mode | Events | Error p50 | Error p99 | Error max | ω at capture p50 | Est. blur p50 | Est. blur p99 | Est. blur max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| rt | 359 | 35.7 µs | 198 µs | 454 µs | 0.00787 rad/s | 0.24 px | 3.1 px | 7.9 px |
+| naive | 333 | 1641 µs | 4666 µs | 5968 µs | 0.124 rad/s | 3.78 px | 10.7 px | 14.8 px |
+
+Source: `results/qnx/summary.txt` (numpy percentiles). The program's own `result` lines are in `results/qnx/rt.log` and `results/qnx/naive.log`. Plots: `results/qnx/error_hist.png`, `results/qnx/omega_compare.png`.
+
+On this guest the realtime trigger's median timing error is about 46 times smaller than the polling baseline's, and its worst case is about 13 times smaller. Under load, the baseline also missed 26 of the valleys the realtime path caught (333 vs 359 shots).
+
+Priority, from `pidin` during the runs (`results/qnx/pidin_rt.txt`, `results/qnx/pidin_naive.txt`):
+
+```text
+     pid tid thread name          prio STATE          Blocked
+ 1798166   2 flight_sim            40f RECEIVE        1
+ 1798166   3 load_gen              10o RUNNING
+ 1798166   4 load_gen              10o RUNNING
+ 1798166   5 trigger_rt            63f RECEIVE        2
+```
+
+`63f` is priority 63, `SCHED_FIFO`. In naive mode the same thread shows as `trigger_naive 10o`. stderr also prints `trigger_rt sched=SCHED_FIFO:63`.
+
+**About emulation.** This is an emulator, not hardware. Under TCG every guest instruction is translated in software, and timer interrupts are delivered on the emulator's schedule, so the absolute numbers are much worse than real silicon. In the guest, one `clock_gettime` step takes about 25 to 60 µs. Treat the microsecond values as an upper bound for this setup, and the rt vs naive ratio as the result. The Linux table above and this one are different environments and should not be compared line by line.
+
+**Two QNX-specific fixes these numbers depend on** (both found in the guest, both in `src/port.c`):
+
+1. Timer pulses were created with `SIGEV_PULSE_PRIO_INHERIT`. A QNX thread that receives a pulse runs at the pulse's priority, so `pidin` showed `trigger_rt` and `flight_sim` at `10f` instead of 63 and 40. Under `--load 2` the trigger then fired only 1 to 2 times in 5 s check runs, instead of about 30. The pulse priority is now the receiving thread's priority.
+2. `clock_nanosleep` on QNX rounds an absolute wake up to the next 1 ms tick. With priorities fixed, the error was still p50 654 µs (8 s check run). A small timer probe in the same guest put `clock_nanosleep` and plain or `TIMER_PRECISE` timers at a mean of about 0.7 ms late. The documented QNX high-resolution timer (set `TIMER_TOLERANCE` below the tick before arming) put it at about 0.15 to 0.29 ms. The rt path now uses that timer on QNX. The Linux build still uses `clock_nanosleep`.
 
 ## Docs
 

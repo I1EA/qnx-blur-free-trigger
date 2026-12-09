@@ -90,10 +90,10 @@ def row_stats(name, sample):
     }
 
 
-def write_summary(path, label, stats):
+def write_summary(path, label, stats, platform_note):
     lines = [
         f"label: {label}",
-        "platform_note: Linux posix build. These numbers are not a QNX measurement.",
+        f"platform_note: {platform_note}",
         f"blur_model: blur_px ≈ (omega_at_capture - omega_min_true) * {EXPOSURE_S} * {FOCAL_PX:.4f}",
         f"exposure_s: {EXPOSURE_S}",
         f"focal_px_per_rad: {FOCAL_PX:.4f}",
@@ -119,6 +119,10 @@ def main():
     parser.add_argument("--naive", required=True)
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--label", default="Linux posix (not QNX)")
+    parser.add_argument(
+        "--platform-note",
+        default="Linux posix build. These numbers are not a QNX measurement.",
+    )
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
@@ -126,7 +130,7 @@ def main():
     rt = load_csv(args.rt)
     naive = load_csv(args.naive)
     stats = [row_stats("rt", rt), row_stats("naive", naive)]
-    write_summary(out_dir / "summary.txt", args.label, stats)
+    write_summary(out_dir / "summary.txt", args.label, stats, args.platform_note)
 
     fig = plt.figure(figsize=(9.6, 6.6))
     grid = fig.add_gridspec(2, 1, height_ratios=[3.4, 1.15])
@@ -137,7 +141,7 @@ def main():
     hi = max(pct(rt["error_us"], 99.5), pct(naive["error_us"], 99.5), 50.0) * 1.15
     bins = np.linspace(lo, hi, 48)
     ax.hist(naive["error_us"], bins=bins, alpha=0.55, label="naive: usleep poll", color="#e07a3d")
-    ax.hist(rt["error_us"], bins=bins, alpha=0.85, label="rt: clock_nanosleep absolute", color="#1f4e79")
+    ax.hist(rt["error_us"], bins=bins, alpha=0.85, label="rt: absolute wait, SCHED_FIFO 63", color="#1f4e79")
     ax.axvline(stats[0]["error_p50"] / 1000.0, color="#1f4e79", linestyle="--", linewidth=1)
     ax.axvline(stats[1]["error_p50"] / 1000.0, color="#e07a3d", linestyle="--", linewidth=1)
     ax.set_xlim(lo, hi)

@@ -1,0 +1,23 @@
+# pidin during --mode rt (t~20s)
+     pid tid name               prio STATE          Blocked                     
+ 1654806   1 blurtrigger         10r NANOSLEEP                                  
+ 1654806   2 blurtrigger         40f RECEIVE        1                           
+ 1654806   3 blurtrigger         10o RUNNING                                    
+ 1654806   4 blurtrigger         10o RUNNING                                    
+ 1654806   5 blurtrigger         63f RECEIVE        2                           
+
+     pid tid name                         prio STATE          Blocked                     
+ 1654806   1 ./blurtrigger                 10r NANOSLEEP                                  
+ 1654806   2 ./blurtrigger                 40f RECEIVE        1                           
+ 1654806   3 ./blurtrigger                 10o RUNNING                                    
+ 1654806   4 ./blurtrigger                 10o RUNNING                                    
+ 1654806   5 ./blurtrigger                 63f RECEIVE        2                           
+
+# pidin with thread names, separate 6 s --mode rt run, same flags
+# pidin -p blurtrigger -F "%a %b %h %p %J %B"
+     pid tid thread name          prio STATE          Blocked                     
+ 1863702   1 1                     10r NANOSLEEP                                  
+ 1863702   2 flight_sim            40f RECEIVE        1                           
+ 1863702   3 load_gen              10o READY                                      
+ 1863702   4 load_gen              10o READY                                      
+ 1863702   5 trigger_rt            63f RECEIVE        2                           

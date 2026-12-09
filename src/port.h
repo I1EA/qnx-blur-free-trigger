@@ -20,9 +20,23 @@
 
 typedef struct port_timer port_timer_t;
 
-int port_timer_create(port_timer_t **out, long period_ns);
+/*
+ * pulse_prio: on QNX the 1 kHz tick is a pulse, and a thread that receives a
+ * pulse runs at the pulse's priority. Pass the receiving thread's priority.
+ * Ignored by the posix port.
+ */
+int port_timer_create(port_timer_t **out, long period_ns, int pulse_prio);
 int port_timer_wait(port_timer_t *timer);
 void port_timer_drain(port_timer_t *timer);
+/*
+ * Block until absolute CLOCK_MONOTONIC time t_ns.
+ * QNX: one-shot high-resolution timer (TIMER_TOLERANCE of 1 ns set at
+ * create, then armed with TIMER_ABSTIME), so the expiry is not rounded up
+ * to the next 1 ms system tick the way clock_nanosleep is.
+ * posix: clock_nanosleep(TIMER_ABSTIME).
+ * Returns 0 on success, else an errno value.
+ */
+int port_sleep_until_ns(port_timer_t *timer, uint64_t t_ns);
 void port_timer_destroy(port_timer_t *timer);
 
 /* Monotonic nanoseconds. On QNX this is ClockCycles calibrated to CLOCK_MONOTONIC. */

@@ -217,7 +217,7 @@ int flight_sim_start(flight_sim_t **out, const flight_config_t *cfg)
     sim->cfg = *cfg;
     sim->rng = cfg->seed ? cfg->seed : 0x9E3779B97F4A7C15ULL;
     atomic_store(&sim->stop, 0);
-    if (port_timer_create(&sim->timer, BT_PERIOD_NS) != 0) {
+    if (port_timer_create(&sim->timer, BT_PERIOD_NS, BT_PLANT_PRIORITY) != 0) {
         perror("flight_sim timer");
         free(sim);
         return -1;

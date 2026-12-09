@@ -1,0 +1,11 @@
+label: QNX 8.0 in QEMU (TCG), x86_64
+platform_note: QNX 8.0 guest under QEMU 10.0.13 TCG (no KVM), 2 vCPU, 1 GiB. Emulation inflates absolute latencies.
+blur_model: blur_px ≈ (omega_at_capture - omega_min_true) * 0.008 * 3819.7186
+exposure_s: 0.008
+focal_px_per_rad: 3819.7186
+focal_model: 4000 px across a 60 degree horizontal field of view
+
+| mode | events | error_ns p50 | error_ns p99 | error_ns max | omega p50 (rad/s) | blur_px p50 | blur_px p99 | blur_px max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| rt | 359 | 35715.0 | 198435.0 | 453875.0 | 0.00787 | 0.241 | 3.105 | 7.918 |
+| naive | 333 | 1640813.0 | 4665549.7 | 5967836.0 | 0.12383 | 3.784 | 10.709 | 14.779 |

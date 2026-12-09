@@ -20,13 +20,16 @@
 #endif
 
 #define PORT_PULSE_TICK 1
+#define PORT_PULSE_SHOT 2
 
 struct port_timer {
 #ifdef __QNX__
     int chid;
     int coid;
     timer_t timerid;
-#else
+    timer_t shotid;
+#endif
+#ifndef __QNX__
     int tfd;
 #endif
 };
@@ -188,7 +191,7 @@ int port_thread_create(pthread_t *thread, void *(*fn)(void *), void *arg,
     return 0;
 }
 
-int port_timer_create(port_timer_t **out, long period_ns)
+int port_timer_create(port_timer_t **out, long period_ns, int pulse_prio)
 {
     port_timer_t *timer;
     struct itimerspec its;
@@ -198,6 +201,9 @@ int port_timer_create(port_timer_t **out, long period_ns)
         return -1;
     }
 
+#ifndef __QNX__
+    (void)pulse_prio;
+#endif
     memset(&its, 0, sizeof its);
     its.it_value.tv_nsec = period_ns;
     its.it_interval.tv_nsec = period_ns;
@@ -218,7 +224,7 @@ int port_timer_create(port_timer_t **out, long period_ns)
             free(timer);
             return -1;
         }
-        SIGEV_PULSE_INIT(&event, timer->coid, SIGEV_PULSE_PRIO_INHERIT,
+        SIGEV_PULSE_INIT(&event, timer->coid, pulse_prio,
                          PORT_PULSE_TICK, 0);
         if (timer_create(CLOCK_MONOTONIC, &event, &timer->timerid) == -1) {
             ConnectDetach(timer->coid);
@@ -232,6 +238,29 @@ int port_timer_create(port_timer_t **out, long period_ns)
             ChannelDestroy(timer->chid);
             free(timer);
             return -1;
+        }
+        SIGEV_PULSE_INIT(&event, timer->coid, pulse_prio, PORT_PULSE_SHOT, 0);
+        if (timer_create(CLOCK_MONOTONIC, &event, &timer->shotid) == -1) {
+            timer_delete(timer->timerid);
+            ConnectDetach(timer->coid);
+            ChannelDestroy(timer->chid);
+            free(timer);
+            return -1;
+        }
+        /*
+         * High-resolution timer: a tolerance below the tick, set before the
+         * timer is armed, makes the kernel program the timer hardware for
+         * the exact expiry instead of the next 1 ms tick. Needs the
+         * PROCMGR_AID_HIGH_RESOLUTION_TIMER ability (root has it).
+         */
+        {
+            struct itimerspec tol;
+
+            memset(&tol, 0, sizeof tol);
+            tol.it_value.tv_nsec = 1;
+            if (timer_settime(timer->shotid, TIMER_TOLERANCE, &tol, NULL) == -1) {
+                perror("timer_settime TIMER_TOLERANCE (high-resolution timer)");
+            }
         }
     }
 #else
@@ -314,12 +343,49 @@ void port_timer_drain(port_timer_t *timer)
 #endif
 }
 
+int port_sleep_until_ns(port_timer_t *timer, uint64_t t_ns)
+{
+#ifdef __QNX__
+    struct itimerspec its;
+    struct _pulse pulse;
+
+    memset(&its, 0, sizeof its);
+    port_ns_to_timespec(t_ns, &its.it_value);
+    if (timer_settime(timer->shotid, TIMER_ABSTIME, &its, NULL) == -1) {
+        return errno;
+    }
+    /* Tick pulses that arrive meanwhile are dropped; the caller drains anyway. */
+    for (;;) {
+        if (MsgReceivePulse(timer->chid, &pulse, sizeof pulse, NULL) == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return errno;
+        }
+        if (pulse.code == PORT_PULSE_SHOT) {
+            return 0;
+        }
+    }
+#else
+    struct timespec ts;
+    int rc;
+
+    (void)timer;
+    port_ns_to_timespec(t_ns, &ts);
+    do {
+        rc = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
+    } while (rc == EINTR);
+    return rc;
+#endif
+}
+
 void port_timer_destroy(port_timer_t *timer)
 {
     if (!timer) {
         return;
     }
 #ifdef __QNX__
+    timer_delete(timer->shotid);
     timer_delete(timer->timerid);
     ConnectDetach(timer->coid);
     ChannelDestroy(timer->chid);

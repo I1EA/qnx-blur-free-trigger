@@ -1,0 +1,16 @@
+# pidin during --mode naive (t~20s)
+     pid tid name               prio STATE          Blocked                     
+ 1699862   1 blurtrigger         10r NANOSLEEP                                  
+ 1699862   2 blurtrigger         40f RECEIVE        1                           
+ 1699862   3 blurtrigger         10o RUNNING                                    
+ 1699862   4 blurtrigger         10o RUNNING                                    
+ 1699862   5 blurtrigger         10o READY                                      
+
+# pidin with thread names, separate 6 s --mode naive run, same flags
+# pidin -p blurtrigger -F "%a %b %h %p %J %B"
+     pid tid thread name          prio STATE          Blocked                     
+ 1900566   1 1                     10r NANOSLEEP                                  
+ 1900566   2 flight_sim            40f RECEIVE        1                           
+ 1900566   3 load_gen              10o RUNNING                                    
+ 1900566   4 load_gen              10o RUNNING                                    
+ 1900566   5 trigger_naive         10o READY                                      

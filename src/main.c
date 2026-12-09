@@ -21,8 +21,9 @@ static void usage(const char *argv0)
             "          [--seed N]\n"
             "\n"
             "Fires a virtual camera at the angular-rate minimum of a simulated\n"
-            "micro-drone wobble. rt uses a 1 kHz timer and clock_nanosleep\n"
-            "TIMER_ABSTIME at SCHED_FIFO 63. naive uses the same shot decision\n"
+            "micro-drone wobble. rt uses a 1 kHz timer and an absolute wait\n"
+            "(QNX high-resolution timer, posix clock_nanosleep) at SCHED_FIFO 63.\n"
+            "naive uses the same shot decision\n"
             "with usleep polling at SCHED_OTHER.\n",
             argv0);
 }

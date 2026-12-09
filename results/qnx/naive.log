@@ -1,0 +1,7 @@
+blurtrigger mode=naive duration=60.000s load=2 churn=1 seed=1
+plant A=4.000 rad/s f=3.000 Hz noise=0.0100 dw_noise=0.800
+gpio shm /dev/shmem/gpio_cam (shm_open "/gpio_cam")
+flight_sim sched=SCHED_FIFO:40
+load_gen threads=2 churn=1 sched=SCHED_OTHER
+trigger_naive sched=SCHED_OTHER usleep_poll
+result mode=naive events=333 error_ns_min=15209 error_ns_p50=1640813 error_ns_p99=4644826 error_ns_max=5967836 omega_mean=0.135532
