@@ -1,0 +1,4 @@
+uname: Linux 6.18.67+ #1 SMP PREEMPT_DYNAMIC Mon Dec  7 22:18:16 UTC 2026 x86_64
+nproc: 4
+compiler: 13
+chrt_sched_fifo_63: not_permitted
